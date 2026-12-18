@@ -178,6 +178,7 @@ export class CdrReader {
       this.offset += length;
       return "";
     }
+    this.checkRead(length);
     const data = new Uint8Array(this.view.buffer, this.view.byteOffset + this.offset, length - 1);
     const value = textDecoder.decode(data);
     this.offset += length;
@@ -350,12 +351,14 @@ export class CdrReader {
   }
 
   int8Array(count: number = this.sequenceLength()): Int8Array {
+    this.checkRead(count);
     const array = new Int8Array(this.view.buffer, this.view.byteOffset + this.offset, count);
     this.offset += count;
     return array;
   }
 
   uint8Array(count: number = this.sequenceLength()): Uint8Array {
+    this.checkRead(count);
     const array = new Uint8Array(this.view.buffer, this.view.byteOffset + this.offset, count);
     this.offset += count;
     return array;
@@ -456,6 +459,16 @@ export class CdrReader {
     return this.offset >= this.view.byteLength;
   }
 
+  // Typed array views are bounded by the underlying ArrayBuffer, not by this reader's view, so
+  // check reads that create them against the view, as DataView getters do for scalar reads.
+  private checkRead(byteLength: number): void {
+    if (this.offset + byteLength > this.view.byteLength) {
+      throw new RangeError(
+        `Read of ${byteLength} bytes at offset ${this.offset} is outside the data range (${this.view.byteLength} bytes)`,
+      );
+    }
+  }
+
   private align(size: number): void {
     const alignment = (this.offset - this.origin) % size;
     if (alignment > 0) {
@@ -474,6 +487,7 @@ export class CdrReader {
       return new TypedArrayConstructor();
     }
     this.align(alignment);
+    this.checkRead(TypedArrayConstructor.BYTES_PER_ELEMENT * count);
     const totalOffset = this.view.byteOffset + this.offset;
     if (this.littleEndian !== this.hostLittleEndian) {
       // Slowest path

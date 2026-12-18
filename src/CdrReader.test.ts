@@ -382,6 +382,51 @@ describe("limit()", () => {
     expect(() => reader.limit(1000)).toThrow(RangeError);
   });
 
+  it.each([
+    "int8Array",
+    "uint8Array",
+    "int16Array",
+    "uint16Array",
+    "int32Array",
+    "uint32Array",
+    "float32Array",
+    "float64Array",
+  ] as ArrayGetter[])("throws when %s reads past the limit", (getter) => {
+    const writer = new CdrWriter();
+    writer.sequenceLength(2);
+    writer.float64(1);
+    writer.float64(2);
+
+    const reader = new CdrReader(writer.data);
+    reader.limit(4);
+    expect(() => reader[getter]()).toThrow(RangeError);
+  });
+
+  it("throws when a string reads past the limit", () => {
+    const writer = new CdrWriter();
+    writer.string("hello");
+
+    const reader = new CdrReader(writer.data);
+    reader.limit(6);
+    expect(() => reader.string()).toThrow(RangeError);
+  });
+
+  it("does not read bytes past the end of a view into a larger buffer", () => {
+    const writer = new CdrWriter();
+    writer.uint8Array(new Uint8Array([1, 2, 3, 4]), true);
+    writer.string("abc");
+    const data = writer.data;
+
+    // Cut the message off right after the array length, leaving the rest of the buffer behind it.
+    const arrayReader = new CdrReader(data.subarray(0, 8));
+    expect(() => arrayReader.uint8Array()).toThrow(RangeError);
+
+    // Cut the message off inside the string.
+    const stringReader = new CdrReader(data.subarray(0, 18));
+    stringReader.uint8Array();
+    expect(() => stringReader.string()).toThrow(RangeError);
+  });
+
   it("prevents the limit from being relaxed even if it would be within the buffer", () => {
     const writer = new CdrWriter();
     writer.int32(1);
